@@ -1,216 +1,284 @@
 #!/usr/bin/env bash
 # Made by Sinfallas <sinfallas@gmail.com>
-# Licence: GPL-2
+# Licence: GPL-2.0-only
 
 set -euo pipefail
 
 if [[ "$EUID" -eq 0 ]]; then
-	printf '\033[0;31mERROR: NO debe ejecutarse como root.\033[0m\n' >&2
-	exit 1
+  printf '\033[0;31mERROR: NO debe ejecutarse como root.\033[0m\n' >&2
+  exit 1
 fi
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 readonly IMAGE_NAME="sinfallas/base-mobile-appium"
-readonly BUILDER_NAME="container-builder"
-readonly PLATFORMS="linux/arm64,linux/amd64"
+readonly NODE_VERSION="${NODE_VERSION:-26}"
+readonly BUILDER_NAME="${BUILDER_NAME:-container-builder}"
+readonly PLATFORMS="${PLATFORMS:-linux/arm64,linux/amd64}"
+readonly BAKE_FILE="${SCRIPT_DIR}/docker-bake.hcl"
+readonly TRIVY_IMAGE="aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
 readonly TRIVY_DB_REPOS="public.ecr.aws/aquasecurity/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2"
 readonly TRIVY_JAVA_DB_REPOS="public.ecr.aws/aquasecurity/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1,mirror.gcr.io/aquasec/trivy-java-db:1"
 
 LOCAL_ONLY=0
-if [[ "${1:-}" == "--local" ]]; then
-	LOCAL_ONLY=1
-fi
-readonly LOCAL_ONLY
+VALIDATE_ONLY=0
+ARM64_CHECK=0
+PRINT_ONLY=0
+CHECK_ONLY=0
+BAKE_JOBS="${BAKE_JOBS:-2}"
+
+usage() {
+  cat <<EOF
+Uso: ${BASH_SOURCE[0]} [opciones]
+
+Opciones:
+  --local          Compila en plataforma local, valida example/ (positivo + negativo) + Trivy y etiqueta :${NODE_VERSION} y :latest sin publicar.
+  --validate-only  Compila y valida example/ + Trivy sin etiquetar ni publicar.
+  --arm64-check    Compila y valida linux/arm64 sin publicar.
+  --print          Muestra el plan resuelto de docker-bake.hcl y sale.
+  --check          Ejecuta docker buildx bake --check y trivy config sobre Dockerfile26.
+  -j, --jobs N     Concurrencia máxima de Bake (por defecto: ${BAKE_JOBS}).
+  -h, --help       Muestra esta ayuda.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --local)
+      LOCAL_ONLY=1
+      shift
+      ;;
+    --validate-only)
+      VALIDATE_ONLY=1
+      shift
+      ;;
+    --arm64-check)
+      ARM64_CHECK=1
+      shift
+      ;;
+    --print)
+      PRINT_ONLY=1
+      shift
+      ;;
+    --check)
+      CHECK_ONLY=1
+      shift
+      ;;
+    -j | --jobs)
+      if [[ $# -lt 2 || ! "$2" =~ ^[1-9][0-9]*$ ]]; then
+        printf '\033[0;31mERROR: --jobs requiere un entero positivo.\033[0m\n' >&2
+        exit 1
+      fi
+      BAKE_JOBS="$2"
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf '\033[0;31mERROR: Opción desconocida: %s\033[0m\n' "$1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+readonly LOCAL_ONLY VALIDATE_ONLY ARM64_CHECK PRINT_ONLY CHECK_ONLY BAKE_JOBS
 
 case "$(uname -m)" in
-	x86_64|amd64)
-		HOST_PLATFORM="linux/amd64"
-		;;
-	aarch64|arm64)
-		HOST_PLATFORM="linux/arm64"
-		;;
-	*)
-		printf '\033[0;31mERROR: Arquitectura de host no soportada: %s.\033[0m\n' "$(uname -m)" >&2
-		exit 1
-		;;
+  x86_64 | amd64) HOST_PLATFORM="linux/amd64" ;;
+  aarch64 | arm64) HOST_PLATFORM="linux/arm64" ;;
+  *)
+    printf '\033[0;31mERROR: Arquitectura de host no soportada: %s.\033[0m\n' "$(uname -m)" >&2
+    exit 1
+    ;;
 esac
 readonly HOST_PLATFORM
 
-ACTIVE_TEST_TAG=""
-
+CREATED_BUILDER=0
 limpiar_recursos_temporales() {
-	if [[ -n "$ACTIVE_TEST_TAG" ]]; then
-		docker image rm -f "$ACTIVE_TEST_TAG" >/dev/null 2>&1 || true
-	fi
-	docker buildx rm -f "$BUILDER_NAME" >/dev/null 2>&1 || true
+  docker image rm -f "${IMAGE_NAME}:validate-${NODE_VERSION}" "${IMAGE_NAME}:validate-arm64-${NODE_VERSION}" >/dev/null 2>&1 || true
+  if [[ "$CREATED_BUILDER" -eq 1 ]]; then
+    docker buildx rm -f "$BUILDER_NAME" >/dev/null 2>&1 || true
+    CREATED_BUILDER=0
+  fi
 }
-
 trap limpiar_recursos_temporales EXIT
 
-if ! docker info >/dev/null 2>&1; then
-	printf '\033[0;31mERROR: El demonio de Docker no está disponible o el usuario no tiene permisos.\033[0m\n' >&2
-	exit 1
+if ! docker info >/dev/null 2>&1 || ! docker buildx version >/dev/null 2>&1; then
+  printf '\033[0;31mERROR: Docker o docker buildx no están disponibles.\033[0m\n' >&2
+  exit 1
 fi
 
-if [[ ! -f "${SCRIPT_DIR}/example/package.json" || ! -f "${SCRIPT_DIR}/qa11x-tools/package-lock.json" ]]; then
-	printf '\033[0;31mERROR: Faltan artefactos example/ o qa11x-tools/package-lock.json en %s.\033[0m\n' "$SCRIPT_DIR" >&2
-	exit 1
+if [[ ! -f "${SCRIPT_DIR}/Dockerfile26" || ! -f "$BAKE_FILE" || ! -f "${SCRIPT_DIR}/example/package.json" || ! -f "${SCRIPT_DIR}/qa11x-tools/package-lock.json" ]]; then
+  printf '\033[0;31mERROR: Faltan Dockerfile26, docker-bake.hcl, example/ o qa11x-tools/package-lock.json en %s.\033[0m\n' "$SCRIPT_DIR" >&2
+  exit 1
 fi
 
-if [[ -t 1 ]]; then
-	clear || true
-fi
-
-CURRENT_DATE="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+CURRENT_DATE="${BUILD_DATE:-$(date -u +'%Y-%m-%dT%H:%M:%SZ')}"
 readonly CURRENT_DATE
 
+auditar_trivy_config() {
+  printf '\033[1;33m==> Auditando Dockerfile26 con Trivy config...\033[0m\n'
+  docker run --rm --restart=no --network none \
+    -v "${SCRIPT_DIR}:/src:ro" \
+    "$TRIVY_IMAGE" config \
+    --file-patterns 'dockerfile:^Dockerfile.*$' \
+    --severity HIGH,CRITICAL \
+    --exit-code 1 \
+    /src
+}
+
+if [[ "$PRINT_ONLY" -eq 1 ]]; then
+  env IMAGE_NAME="$IMAGE_NAME" NODE_VERSION="$NODE_VERSION" BUILD_DATE="$CURRENT_DATE" HOST_PLATFORM="$HOST_PLATFORM" PLATFORMS="$PLATFORMS" \
+    docker buildx bake --file "$BAKE_FILE" --print validate validate-arm64 release
+  exit 0
+fi
+
+if [[ "$CHECK_ONLY" -eq 1 ]]; then
+  env IMAGE_NAME="$IMAGE_NAME" NODE_VERSION="$NODE_VERSION" BUILD_DATE="$CURRENT_DATE" HOST_PLATFORM="$HOST_PLATFORM" PLATFORMS="$PLATFORMS" \
+    docker buildx bake --file "$BAKE_FILE" --check validate release
+  auditar_trivy_config
+  exit 0
+fi
+
+asegurar_builder() {
+  local platforms_info
+  if ! docker buildx inspect "$BUILDER_NAME" >/dev/null 2>&1; then
+    docker buildx create --name "$BUILDER_NAME" --driver docker-container --bootstrap >/dev/null
+    CREATED_BUILDER=1
+  fi
+  platforms_info="$(docker buildx inspect --bootstrap "$BUILDER_NAME")"
+  if [[ "$platforms_info" != *"linux/arm64"* || "$platforms_info" != *"linux/amd64"* ]]; then
+    docker run --privileged --rm tonistiigi/binfmt --install all
+    docker buildx inspect --bootstrap "$BUILDER_NAME" >/dev/null
+  fi
+}
+
 validar_imagen() {
-	local test_tag="$1"
-	local host_uid
-	local host_gid
-	host_uid="$(id -u)"
-	host_gid="$(id -g)"
+  local test_tag="$1"
+  local expected_arch="${2:-}"
+  local host_uid host_gid source_label
+  host_uid="$(id -u)"
+  host_gid="$(id -g)"
 
-	printf '\033[1;33m==> Validando %s en modo no-root, read-only y air-gapped...\033[0m\n' "$test_tag"
-	docker run --rm "$test_tag" bash -euo pipefail -c '
-		[[ "$(id -u)" -eq 10001 ]]
-		node --version >/dev/null
-		pnpm --version >/dev/null
-		java -version >/dev/null 2>&1
-		adb version >/dev/null
-		aapt2 version >/dev/null 2>&1 || [[ -x /usr/local/bin/aapt2 ]]
-		apksigner version >/dev/null 2>&1 || [[ -x /usr/local/bin/apksigner ]]
-		appium --version >/dev/null
-		wdio --version >/dev/null
-		tsc --version >/dev/null
-		[[ -s /opt/qa11x/sbom.cdx.json ]]
+  printf '\033[1;33m==> Validando %s en modo no-root, read-only y air-gapped (positivo + negativo)...\033[0m\n' "$test_tag"
+  source_label="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$test_tag")"
+  if [[ "$source_label" != "https://github.com/tecno-consultores/base-mobile-appium" ]]; then
+    printf '\033[0;31mERROR: Label oci.source inesperado: %s\033[0m\n' "$source_label" >&2
+    exit 1
+  fi
 
-		if npm install >/dev/null 2>&1; then
-			printf "ERROR: npm-shield no bloqueó npm install\n" >&2
-			exit 1
-		fi
-	'
+  docker run --rm --restart=no --network none --read-only \
+    --tmpfs /tmp:rw,exec,nosuid,nodev \
+    -e "EXPECTED_ARCH=${expected_arch}" \
+    "$test_tag" bash -euo pipefail -c '
+      [[ "$(id -u)" -eq 10001 ]]
+      if [[ -n "${EXPECTED_ARCH}" ]]; then
+        [[ "$(uname -m)" == "${EXPECTED_ARCH}" ]]
+      fi
+      node --version >/dev/null
+      pnpm --version >/dev/null
+      java -version >/dev/null 2>&1
+      adb version >/dev/null
+      aapt2 version >/dev/null 2>&1 || [[ -x /usr/local/bin/aapt2 ]]
+      apksigner version >/dev/null 2>&1 || [[ -x /usr/local/bin/apksigner ]]
+      appium --version >/dev/null
+      wdio --version >/dev/null
+      tsc --version >/dev/null
+      [[ -s /opt/qa11x/sbom.cdx.json ]]
+      if npm install >/dev/null 2>&1; then
+        printf "ERROR: npm-shield no bloqueó npm install\n" >&2
+        exit 1
+      fi
+    '
 
-	docker run --rm \
-		--network none \
-		--read-only \
-		--tmpfs /tmp:rw,exec,nosuid,nodev \
-		-u "${host_uid}:${host_gid}" \
-		-e HOME=/tmp \
-		-v "${SCRIPT_DIR}/example:/app:ro" \
-		-w /app \
-		"$test_tag" \
-		bash -euo pipefail -c '
-			drivers_json="$(appium driver list --installed --json)"
-			node -e "
-				const d = JSON.parse(process.argv[1]);
-				if (!d.uiautomator2 || !d.xcuitest) {
-					console.error(\"Drivers Appium faltantes:\", Object.keys(d));
-					process.exit(1);
-				}
-			" "$drivers_json"
-			tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters \
-				--noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions \
-				--target ES2023 --module NodeNext --moduleResolution NodeNext \
-				--typeRoots /opt/qa11x/node_modules/@types --types node --noEmit smoke.ts
-			node --experimental-strip-types smoke.ts | grep -qx "mobile-appium-smoke-ok"
-		'
+  docker run --rm --restart=no \
+    --network none \
+    --read-only \
+    --tmpfs /tmp:rw,exec,nosuid,nodev \
+    -u "${host_uid}:${host_gid}" \
+    -e HOME=/tmp \
+    -v "${SCRIPT_DIR}/example:/app:ro" \
+    -w /app \
+    "$test_tag" \
+    bash -euo pipefail -c '
+      drivers_json="$(appium driver list --installed --json)"
+      node -e "
+        const d = JSON.parse(process.argv[1]);
+        if (!d.uiautomator2 || !d.xcuitest) {
+          console.error(\"Drivers Appium faltantes:\", Object.keys(d));
+          process.exit(1);
+        }
+      " "$drivers_json"
+      tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters \
+        --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions \
+        --target ES2023 --module NodeNext --moduleResolution NodeNext \
+        --typeRoots /opt/qa11x/node_modules/@types --types node --noEmit smoke.ts
+      node --experimental-strip-types smoke.ts | grep -qx "mobile-appium-smoke-ok"
 
-	printf '\033[1;33m==> Auditando %s con Trivy (HIGH/CRITICAL = 0)...\033[0m\n' "$test_tag"
-	docker run --rm \
-		-v /var/run/docker.sock:/var/run/docker.sock:ro \
-		-v qa11x_trivy_cache:/root/.cache/trivy \
-		aquasec/trivy:latest image \
-		--db-repository "${TRIVY_DB_REPOS}" \
-		--java-db-repository "${TRIVY_JAVA_DB_REPOS}" \
-		--severity HIGH,CRITICAL \
-		--ignore-unfixed \
-		--exit-code 1 \
-		"$test_tag"
+      # Prueba negativa: código TypeScript estrictamente inválido debe fallar tsc --strict
+      printf "%s\n" "const badPort: number = \"not-a-number\"; export { badPort };" > /tmp/bad_mobile.ts
+      if tsc --strict --noEmit /tmp/bad_mobile.ts >/dev/null 2>&1; then
+        printf "ERROR: tsc --strict no rechazó /tmp/bad_mobile.ts\n" >&2
+        exit 1
+      fi
+    '
+
+  printf '\033[1;33m==> Auditando %s con Trivy image (HIGH/CRITICAL = 0)...\033[0m\n' "$test_tag"
+  docker run --rm --restart=no \
+    -v /var/run/docker.sock:/var/run/docker.sock:ro \
+    -v qa11x_trivy_cache:/root/.cache/trivy \
+    "$TRIVY_IMAGE" image \
+    --db-repository "$TRIVY_DB_REPOS" \
+    --java-db-repository "$TRIVY_JAVA_DB_REPOS" \
+    --severity HIGH,CRITICAL \
+    --ignore-unfixed \
+    --exit-code 1 \
+    "$test_tag"
 }
 
-construir_imagen() {
-	local dockerfile="$1"
-	shift
-	local primary_tag="$1"
-	local test_tag="${IMAGE_NAME}:validate-${primary_tag}"
-	local tags=()
-	local tag
+asegurar_builder
+auditar_trivy_config
 
-	if [[ ! -f "$dockerfile" ]]; then
-		printf '\033[0;31mERROR: No se encontró %s en %s.\033[0m\n' "$dockerfile" "$SCRIPT_DIR" >&2
-		exit 1
-	fi
-
-	for tag in "$@"; do
-		tags+=(-t "${IMAGE_NAME}:${tag}")
-	done
-
-	ACTIVE_TEST_TAG="$test_tag"
-	printf '\033[1;34m==> [1/3] Compilando %s en local (%s) para validación...\033[0m\n' "$dockerfile" "$HOST_PLATFORM"
-	if [[ "$LOCAL_ONLY" -eq 1 ]]; then
-		DOCKER_BUILDKIT=1 docker build \
-			--pull \
-			--build-arg "BUILD_DATE=${CURRENT_DATE}" \
-			-t "$test_tag" \
-			-f "$dockerfile" \
-			.
-	else
-		docker buildx build \
-			--builder="$BUILDER_NAME" \
-			--platform="$HOST_PLATFORM" \
-			--pull \
-			--build-arg "BUILD_DATE=${CURRENT_DATE}" \
-			--load \
-			-t "$test_tag" \
-			-f "$dockerfile" \
-			.
-	fi
-
-	printf '\033[1;34m==> [2/3] Ejecutando pruebas smoke y Trivy sobre %s...\033[0m\n' "$test_tag"
-	validar_imagen "$test_tag"
-
-	if [[ "$LOCAL_ONLY" -eq 1 ]]; then
-		for tag in "$@"; do
-			docker tag "$test_tag" "${IMAGE_NAME}:${tag}"
-		done
-		docker image rm -f "$test_tag" >/dev/null 2>&1 || true
-		ACTIVE_TEST_TAG=""
-		printf '\033[1;32m==> [3/3] Modo --local completado sin push. Tags locales: %s\033[0m\n' "$*"
-		return 0
-	fi
-
-	docker image rm -f "$test_tag" >/dev/null 2>&1 || true
-	ACTIVE_TEST_TAG=""
-
-	printf '\033[1;34m==> [3/3] Publicando %s multi-arch (%s) con tags: %s...\033[0m\n' "$dockerfile" "$PLATFORMS" "$*"
-	docker buildx build \
-		--builder="$BUILDER_NAME" \
-		--platform="$PLATFORMS" \
-		--pull \
-		--build-arg "BUILD_DATE=${CURRENT_DATE}" \
-		--push \
-		"${tags[@]}" \
-		-f "$dockerfile" \
-		.
-}
-
-if [[ "$LOCAL_ONLY" -eq 0 ]]; then
-	if ! docker buildx ls 2>/dev/null | grep -q 'linux/arm64'; then
-		docker run --privileged --rm tonistiigi/binfmt --install all >/dev/null 2>&1 || true
-	fi
-	limpiar_recursos_temporales
-	docker buildx create --name "$BUILDER_NAME" --driver docker-container --bootstrap --use
+if [[ "$ARM64_CHECK" -eq 1 ]]; then
+  printf '\033[1;34m==> [ARM64] Compilando y validando linux/arm64...\033[0m\n'
+  env IMAGE_NAME="$IMAGE_NAME" NODE_VERSION="$NODE_VERSION" BUILD_DATE="$CURRENT_DATE" HOST_PLATFORM="$HOST_PLATFORM" PLATFORMS="$PLATFORMS" \
+    docker buildx bake --builder "$BUILDER_NAME" --file "$BAKE_FILE" --jobs "$BAKE_JOBS" validate-arm64
+  validar_imagen "${IMAGE_NAME}:validate-arm64-${NODE_VERSION}" "aarch64"
+  printf '\033[1;32m✔ Validación linux/arm64 completada con éxito.\033[0m\n'
+  exit 0
 fi
 
-construir_imagen Dockerfile26 26 latest
+printf '\033[1;34m==> [1/3] Compilando %s:%s para %s con docker buildx bake...\033[0m\n' "$IMAGE_NAME" "$NODE_VERSION" "$HOST_PLATFORM"
+env IMAGE_NAME="$IMAGE_NAME" NODE_VERSION="$NODE_VERSION" BUILD_DATE="$CURRENT_DATE" HOST_PLATFORM="$HOST_PLATFORM" PLATFORMS="$PLATFORMS" \
+  docker buildx bake --builder "$BUILDER_NAME" --file "$BAKE_FILE" --jobs "$BAKE_JOBS" validate
 
-limpiar_recursos_temporales
-if [[ "$LOCAL_ONLY" -eq 0 ]]; then
-	docker builder prune -af
-	docker buildx prune -af
+printf '\033[1;34m==> [2/3] Validando %s...\033[0m\n' "$IMAGE_NAME"
+validar_imagen "${IMAGE_NAME}:validate-${NODE_VERSION}"
+
+if [[ "$LOCAL_ONLY" -eq 1 ]]; then
+  docker tag "${IMAGE_NAME}:validate-${NODE_VERSION}" "${IMAGE_NAME}:${NODE_VERSION}"
+  docker tag "${IMAGE_NAME}:validate-${NODE_VERSION}" "${IMAGE_NAME}:latest"
+  printf '\033[1;32m✔ Imagen local certificada y etiquetada como %s:%s y :latest.\033[0m\n' "$IMAGE_NAME" "$NODE_VERSION"
+  exit 0
 fi
+
+if [[ "$VALIDATE_ONLY" -eq 1 ]]; then
+  printf '\033[1;32m✔ Validación local completada (--validate-only).\033[0m\n'
+  exit 0
+fi
+
+printf '\033[1;34m==> [2.5/3] Validación previa linux/arm64 antes de publicar...\033[0m\n'
+env IMAGE_NAME="$IMAGE_NAME" NODE_VERSION="$NODE_VERSION" BUILD_DATE="$CURRENT_DATE" HOST_PLATFORM="$HOST_PLATFORM" PLATFORMS="$PLATFORMS" \
+  docker buildx bake --builder "$BUILDER_NAME" --file "$BAKE_FILE" --jobs "$BAKE_JOBS" validate-arm64
+validar_imagen "${IMAGE_NAME}:validate-arm64-${NODE_VERSION}" "aarch64"
+
+printf '\033[1;34m==> [3/3] Publicando %s:%s y :latest multi-arch (%s)...\033[0m\n' "$IMAGE_NAME" "$NODE_VERSION" "$PLATFORMS"
+env IMAGE_NAME="$IMAGE_NAME" NODE_VERSION="$NODE_VERSION" BUILD_DATE="$CURRENT_DATE" HOST_PLATFORM="$HOST_PLATFORM" PLATFORMS="$PLATFORMS" \
+  docker buildx bake --builder "$BUILDER_NAME" --file "$BAKE_FILE" --jobs "$BAKE_JOBS" --push release
 
 printf '\033[1;32mfinalizado...\033[0m\n'
+exit 0
