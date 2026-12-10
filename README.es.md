@@ -10,19 +10,19 @@ Idioma: [English](https://github.com/tecno-consultores/base-mobile-appium/blob/m
 
 ## 1. Propósito y Resumen Técnico
 
-`sinfallas/base-mobile-appium` es una imagen base Docker endurecida, no-root (`10001:10001`) y multi-arquitectura (`linux/amd64`, `linux/arm64`) diseñada como **Runner W3C y Puente de Drivers Appium 3** para el estándar **QA-11X** (sin emulador QEMU/KVM Android embebido). Los comandos mutables de `npm` (`install`, `ci`, `update`) están bloqueados por `npm-shield.sh`; utiliza `pnpm` o las herramientas prehorneadas en `/opt/qa11x`.
+`sinfallas/base-mobile-appium` es una imagen base Docker endurecida, no-root (`10001:10001`) y multi-arquitectura (`linux/amd64`, `linux/arm64`) diseñada como **Runner W3C y Puente de Drivers Appium 4** para el estándar **QA-11X** (sin emulador QEMU/KVM Android embebido). `npm` se elimina de la imagen final para evitar CVEs en sus dependencias embebidas y `npm-shield.sh` bloquea cualquier invocación de `npm`; utiliza `pnpm` o las herramientas prehorneadas en `/opt/qa11x`.
 
 ## 2. Tags y Arquitecturas Soportadas
 
 | Tag | Runtime / SDK | Arquitecturas | Notas / Canal |
 | :--- | :--- | :--- | :--- |
-| `latest`, `26` | Node.js `26` (`slim`) + OpenJDK `21` + Android SDK `35` + Appium `3.x` + WDIO `v9` | `linux/amd64`, `linux/arm64` | Runner móvil canónico QA-11X |
+| `latest`, `26` | Node.js `26` (`slim`) + OpenJDK `21` + Android SDK `35` + Appium `4.x` + WDIO `v9` | `linux/amd64`, `linux/arm64` | Runner móvil canónico QA-11X |
 
 ## 3. Toolchain Prehorneado
 
 * **Runtime:** Node.js `26` (`slim`), `pnpm`, `TypeScript` (`tsc`) y `npm-shield.sh`.
 * **Java y Android SDK:** OpenJDK `21` Headless JRE, `platform-tools` (`adb`), `build-tools;35.0.0` (`aapt2`, `apksigner`, `zipalign`), `platforms;android-35` (binarios nativos ARM64 de Debian en `linux/arm64`).
-* **W3C Móvil y Screenplay:** Appium `3.x` con drivers preinstalados (`uiautomator2`, `xcuitest`) bajo `APPIUM_HOME=/opt/appium-home` y `appium-wrapper.sh`.
+* **W3C Móvil y Screenplay:** Appium `4.x` con drivers preinstalados (`uiautomator2`, `xcuitest`) bajo `APPIUM_HOME=/opt/appium-home` y `appium-wrapper.sh`.
 * **Runner y Cadena de Suministro:** WebdriverIO `v9`, compilación determinista con `qa11x-tools/package-lock.json`, herramientas Android verificadas por SHA-256 y SBOM CycloneDX (`/opt/qa11x/sbom.cdx.json`).
 
 ## 4. Variables de Entorno, Permisos y HEALTHCHECK

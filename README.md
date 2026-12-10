@@ -10,19 +10,19 @@ Language: **English** (Canonical) | [Español](https://github.com/tecno-consulto
 
 ## 1. Purpose and Technical Summary
 
-`sinfallas/base-mobile-appium` is a hardened, non-root (`10001:10001`), multi-architecture (`linux/amd64`, `linux/arm64`) **Mobile QA W3C Runner & Appium 3 Driver Bridge** for the **QA-11X** standard (designed without an embedded QEMU/KVM Android emulator). Mutating `npm` commands (`install`, `ci`, `update`) are blocked by `npm-shield.sh`; use `pnpm` or pre-baked tooling in `/opt/qa11x`.
+`sinfallas/base-mobile-appium` is a hardened, non-root (`10001:10001`), multi-architecture (`linux/amd64`, `linux/arm64`) **Mobile QA W3C Runner & Appium 4 Driver Bridge** for the **QA-11X** standard (designed without an embedded QEMU/KVM Android emulator). Bundled `npm` is removed from the final image to eliminate its bundled dependency CVEs, and `npm-shield.sh` blocks all `npm` invocations; use `pnpm` or pre-baked tooling in `/opt/qa11x`.
 
 ## 2. Supported Tags and Architectures
 
 | Tag | Runtime / SDK | Architectures | Notes / Channel |
 | :--- | :--- | :--- | :--- |
-| `latest`, `26` | Node.js `26` (`slim`) + OpenJDK `21` + Android SDK `35` + Appium `3.x` + WDIO `v9` | `linux/amd64`, `linux/arm64` | Canonical QA-11X mobile runner |
+| `latest`, `26` | Node.js `26` (`slim`) + OpenJDK `21` + Android SDK `35` + Appium `4.x` + WDIO `v9` | `linux/amd64`, `linux/arm64` | Canonical QA-11X mobile runner |
 
 ## 3. Pre-Baked Toolchain
 
 * **Runtime:** Node.js `26` (`slim`), `pnpm`, `TypeScript` (`tsc`), and `npm-shield.sh`.
 * **Java & Android SDK:** OpenJDK `21` Headless JRE, `platform-tools` (`adb`), `build-tools;35.0.0` (`aapt2`, `apksigner`, `zipalign`), `platforms;android-35` (native Debian ARM64 binaries on `linux/arm64`).
-* **Mobile W3C & Screenplay:** Appium `3.x` with preinstalled drivers (`uiautomator2`, `xcuitest`) under `APPIUM_HOME=/opt/appium-home` and `appium-wrapper.sh`.
+* **Mobile W3C & Screenplay:** Appium `4.x` with preinstalled drivers (`uiautomator2`, `xcuitest`) under `APPIUM_HOME=/opt/appium-home` and `appium-wrapper.sh`.
 * **Test Runner & Supply Chain:** WebdriverIO `v9` (`webdriverio`, `@wdio/cli`, `@wdio/local-runner`, `@wdio/mocha-framework`, `@wdio/spec-reporter`, `@wdio/appium-service`, `@wdio/allure-reporter`), lockfile-pinned build (`qa11x-tools/package-lock.json`), SHA-256 verified Android CLI tools, and CycloneDX SBOM (`/opt/qa11x/sbom.cdx.json`).
 
 ## 4. Environment Variables, Permissions, and HEALTHCHECK
