@@ -21,7 +21,7 @@ Idioma: [English](https://github.com/tecno-consultores/base-mobile-appium/blob/m
 ## 3. Toolchain Prehorneado
 
 * **Runtime:** Node.js `26` (`slim`), `pnpm`, `TypeScript` (`tsc`) y `npm-shield.sh`.
-* **Java y Android SDK:** OpenJDK `21` Headless JRE, `platform-tools` (`adb`), `build-tools;35.0.0` (`aapt2`, `apksigner`, `zipalign`), `platforms;android-35` (binarios nativos ARM64 de Debian en `linux/arm64`).
+* **Java y Android SDK:** OpenJDK `21` Headless JRE, `platform-tools` (`adb`), `build-tools;36.0.0` (`aapt2`, `apksigner`, `zipalign`), `platforms;android-36` (Command-Line Tools `17093898`, binarios nativos ARM64 de Debian en `linux/arm64`).
 * **W3C Móvil y Screenplay:** Appium `4.x` con drivers preinstalados (`uiautomator2`, `xcuitest`) bajo `APPIUM_HOME=/opt/appium-home` y `appium-wrapper.sh`.
 * **Runner y Cadena de Suministro:** WebdriverIO `v9`, compilación determinista con `qa11x-tools/package-lock.json`, herramientas Android verificadas por SHA-256 y SBOM CycloneDX (`/opt/qa11x/sbom.cdx.json`).
 

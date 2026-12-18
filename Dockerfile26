@@ -8,8 +8,8 @@ FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-${BASE_RUNTIME_DISTRO} AS an
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-ARG ANDROID_CMDLINE_URL="https://dl.google.com/android/repository/commandlinetools-linux-15641748_latest.zip"
-ARG ANDROID_CMDLINE_SHA256="a66d5ef0238fc0162e9c1446602ce0dd41702d4dd7a94d2ce42d12b7f80baf7e"
+ARG ANDROID_CMDLINE_URL="https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip"
+ARG ANDROID_CMDLINE_SHA256="c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3"
 
 ENV ANDROID_HOME="/opt/android-sdk" \
     ANDROID_SDK_ROOT="/opt/android-sdk"
@@ -30,8 +30,8 @@ RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" /tmp/sdk-dl \
     && (yes | REPO_OS_OVERRIDE=linux "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --sdk_root="${ANDROID_HOME}" --licenses >/dev/null || true) \
     && REPO_OS_OVERRIDE=linux "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --sdk_root="${ANDROID_HOME}" \
         "platform-tools" \
-        "build-tools;35.0.0" \
-        "platforms;android-35" \
+        "build-tools;36.0.0" \
+        "platforms;android-36" \
     && rm -rf "${ANDROID_HOME}/cmdline-tools" "${ANDROID_HOME}/.temp" "${ANDROID_HOME}/licenses"
 
 FROM node:${NODE_VERSION}-${BASE_RUNTIME_DISTRO} AS node-builder
@@ -81,7 +81,7 @@ ENV PNPM_HOME="/pnpm" \
     APPIUM_SKIP_CHROMEDRIVER_INSTALL="1" \
     DO_NOT_TRACK="1" \
     SCARF_ANALYTICS="false" \
-    PATH="/usr/local/bin:/pnpm/bin:/pnpm:/opt/qa11x/node_modules/.bin:/opt/android-sdk/platform-tools:/opt/android-sdk/build-tools/35.0.0:/opt/java/openjdk/bin:$PATH"
+    PATH="/usr/local/bin:/pnpm/bin:/pnpm:/opt/qa11x/node_modules/.bin:/opt/android-sdk/platform-tools:/opt/android-sdk/build-tools/36.0.0:/opt/java/openjdk/bin:$PATH"
 
 WORKDIR /app
 
@@ -124,29 +124,29 @@ RUN groupadd -g 10001 appgroup \
            "${ANDROID_HOME}/platform-tools/make_f2fs" \
            "${ANDROID_HOME}/platform-tools/make_f2fs_casefold" \
            "${ANDROID_HOME}/platform-tools/mke2fs" \
-           "${ANDROID_HOME}/build-tools/35.0.0/lib64" \
-           "${ANDROID_HOME}/build-tools/35.0.0/lld-bin" \
-           "${ANDROID_HOME}/build-tools/35.0.0/aapt" \
-           "${ANDROID_HOME}/build-tools/35.0.0/aapt2" \
-           "${ANDROID_HOME}/build-tools/35.0.0/aidl" \
-           "${ANDROID_HOME}/build-tools/35.0.0/bcc_compat" \
-           "${ANDROID_HOME}/build-tools/35.0.0/dexdump" \
-           "${ANDROID_HOME}/build-tools/35.0.0/lld" \
-           "${ANDROID_HOME}/build-tools/35.0.0/llvm-rs-cc" \
-           "${ANDROID_HOME}/build-tools/35.0.0/split-select" \
-           "${ANDROID_HOME}/build-tools/35.0.0/zipalign" \
+           "${ANDROID_HOME}/build-tools/36.0.0/lib64" \
+           "${ANDROID_HOME}/build-tools/36.0.0/lld-bin" \
+           "${ANDROID_HOME}/build-tools/36.0.0/aapt" \
+           "${ANDROID_HOME}/build-tools/36.0.0/aapt2" \
+           "${ANDROID_HOME}/build-tools/36.0.0/aidl" \
+           "${ANDROID_HOME}/build-tools/36.0.0/bcc_compat" \
+           "${ANDROID_HOME}/build-tools/36.0.0/dexdump" \
+           "${ANDROID_HOME}/build-tools/36.0.0/lld" \
+           "${ANDROID_HOME}/build-tools/36.0.0/llvm-rs-cc" \
+           "${ANDROID_HOME}/build-tools/36.0.0/split-select" \
+           "${ANDROID_HOME}/build-tools/36.0.0/zipalign" \
          && ln -sf /usr/lib/android-sdk/platform-tools/adb "${ANDROID_HOME}/platform-tools/adb" \
-         && ln -sf /usr/lib/android-sdk/build-tools/debian/aapt "${ANDROID_HOME}/build-tools/35.0.0/aapt" \
-         && ln -sf /usr/lib/android-sdk/build-tools/debian/aapt2 "${ANDROID_HOME}/build-tools/35.0.0/aapt2" \
-         && ln -sf /usr/lib/android-sdk/build-tools/debian/zipalign "${ANDROID_HOME}/build-tools/35.0.0/zipalign"; \
+         && ln -sf /usr/lib/android-sdk/build-tools/debian/aapt "${ANDROID_HOME}/build-tools/36.0.0/aapt" \
+         && ln -sf /usr/lib/android-sdk/build-tools/debian/aapt2 "${ANDROID_HOME}/build-tools/36.0.0/aapt2" \
+         && ln -sf /usr/lib/android-sdk/build-tools/debian/zipalign "${ANDROID_HOME}/build-tools/36.0.0/zipalign"; \
        fi \
     && ln -sf "${ANDROID_HOME}/platform-tools/adb" /usr/local/bin/adb \
     && for btool in aapt2 apksigner zipalign; do \
-         if [[ -e "${ANDROID_HOME}/build-tools/35.0.0/${btool}" ]]; then \
-           ln -sf "${ANDROID_HOME}/build-tools/35.0.0/${btool}" "/usr/local/bin/${btool}"; \
+         if [[ -e "${ANDROID_HOME}/build-tools/36.0.0/${btool}" ]]; then \
+           ln -sf "${ANDROID_HOME}/build-tools/36.0.0/${btool}" "/usr/local/bin/${btool}"; \
          fi; \
        done \
-    && printf 'export JAVA_HOME="/opt/java/openjdk"\nexport ANDROID_HOME="/opt/android-sdk"\nexport ANDROID_SDK_ROOT="/opt/android-sdk"\nexport ANDROID_USER_HOME="/tmp/.android"\nexport APPIUM_HOME="/opt/appium-home"\nexport NODE_PATH="/opt/qa11x/node_modules:/usr/local/lib/node_modules"\nexport PATH="/usr/local/bin:/pnpm/bin:/pnpm:/opt/qa11x/node_modules/.bin:/opt/android-sdk/platform-tools:/opt/android-sdk/build-tools/35.0.0:/opt/java/openjdk/bin:$PATH"\n' > /etc/profile.d/qa11x.sh \
+    && printf 'export JAVA_HOME="/opt/java/openjdk"\nexport ANDROID_HOME="/opt/android-sdk"\nexport ANDROID_SDK_ROOT="/opt/android-sdk"\nexport ANDROID_USER_HOME="/tmp/.android"\nexport APPIUM_HOME="/opt/appium-home"\nexport NODE_PATH="/opt/qa11x/node_modules:/usr/local/lib/node_modules"\nexport PATH="/usr/local/bin:/pnpm/bin:/pnpm:/opt/qa11x/node_modules/.bin:/opt/android-sdk/platform-tools:/opt/android-sdk/build-tools/36.0.0:/opt/java/openjdk/bin:$PATH"\n' > /etc/profile.d/qa11x.sh \
     && chmod 0644 /etc/profile.d/qa11x.sh \
     && mkdir -p "${APPIUM_HOME}/node_modules/.cache/appium" \
     && chmod -R a+rX "$QA11X_GLOBAL_DIR" "$APPIUM_HOME" "$ANDROID_HOME" /usr/local/bin /usr/local/lib/node_modules "$PNPM_HOME" \

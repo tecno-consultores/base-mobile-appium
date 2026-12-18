@@ -1,3 +1,7 @@
+2026-12-18 — Align Android SDK API 36 & Command-Line Tools 17093898
+- Upgrade ANDROID_CMDLINE_URL to commandlinetools-linux-17093898_latest.zip (SHA-256 verified) and Android SDK to build-tools;36.0.0 / platforms;android-36 across Dockerfile26, README.md, and README.es.md.
+- Restore executable permission (+x) on build.sh and npm-shield.sh.
+
 * commit a93258ffe16f4e001552827cbaa916e84c55a6b6
 | Author: Jesus Palencia <sinfallas@gmail.com>
 | Date:   Sat Nov 14 23:41:32 2026 -0400

@@ -21,7 +21,7 @@ Language: **English** (Canonical) | [Español](https://github.com/tecno-consulto
 ## 3. Pre-Baked Toolchain
 
 * **Runtime:** Node.js `26` (`slim`), `pnpm`, `TypeScript` (`tsc`), and `npm-shield.sh`.
-* **Java & Android SDK:** OpenJDK `21` Headless JRE, `platform-tools` (`adb`), `build-tools;35.0.0` (`aapt2`, `apksigner`, `zipalign`), `platforms;android-35` (native Debian ARM64 binaries on `linux/arm64`).
+* **Java & Android SDK:** OpenJDK `21` Headless JRE, `platform-tools` (`adb`), `build-tools;36.0.0` (`aapt2`, `apksigner`, `zipalign`), `platforms;android-36` (Command-Line Tools `17093898`, native Debian ARM64 binaries on `linux/arm64`).
 * **Mobile W3C & Screenplay:** Appium `4.x` with preinstalled drivers (`uiautomator2`, `xcuitest`) under `APPIUM_HOME=/opt/appium-home` and `appium-wrapper.sh`.
 * **Test Runner & Supply Chain:** WebdriverIO `v9` (`webdriverio`, `@wdio/cli`, `@wdio/local-runner`, `@wdio/mocha-framework`, `@wdio/spec-reporter`, `@wdio/appium-service`, `@wdio/allure-reporter`), lockfile-pinned build (`qa11x-tools/package-lock.json`), SHA-256 verified Android CLI tools, and CycloneDX SBOM (`/opt/qa11x/sbom.cdx.json`).
 
