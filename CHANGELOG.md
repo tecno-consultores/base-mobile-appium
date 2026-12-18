@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to `sinfallas/base-mobile-appium` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased] - 2026-12-18
+
+### Changed
+- Upgraded `ANDROID_CMDLINE_URL` to `commandlinetools-linux-17093898_latest.zip` (SHA-256 verified) and Android SDK to `build-tools;36.0.0` / `platforms;android-36` across `Dockerfile26`, `README.md`, and `README.es.md`.
+- Restored executable mode (`+x`) on `build.sh` and `npm-shield.sh`.
+- Migrated legacy `changelog` to Keep a Changelog format (`CHANGELOG.md`).
+
+## [2026-12-09]
+
+### Security
+- Upgraded to Appium `4` and removed bundled `npm`/`npx` to resolve Trivy `HIGH` CVEs.
+
+## [2026-12-02]
+
+### Security
+- Resolved `CVE-2026-137199` (`cross-spawn`) and Trivy `DS-0011` finding.
+
+### Added
+- Added `docker-bake.hcl`, `linux/arm64` validation, and dual English/Spanish READMEs (`README.md`, `README.es.md`).
+
+## [2026-11-14]
+
+### Added
+- Initial hardened non-root (`10001:10001`) `sinfallas/base-mobile-appium:26` multi-arch (`linux/amd64`, `linux/arm64`) runner with OpenJDK `21`, Android SDK tools, native Debian ARM64 Android binaries, Appium (`uiautomator2`/`xcuitest`), and WebdriverIO `v9`.
