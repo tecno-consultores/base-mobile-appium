@@ -4,9 +4,16 @@ All notable changes to `sinfallas/base-mobile-appium` are documented in this fil
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 2026-12-25
+## [1.0.0] - 2026-12-31
+
+### Added
+- Added standalone Docker Hub overview (`DOCKERHUB.md`).
+
+### Fixed
+- Added build-only `python3`, `make`, `g++`, `pkg-config`, `libssl-dev`, and `zlib1g-dev` to the multi-stage `node-builder` in `Dockerfile26` so `appium-xcuitest-driver` native addon `appium-ios-tuntap` compiles cleanly on Node `26` without inflating the runtime stage.
 
 ### Security
+- Added `js-yaml` (`^4.3.3`) and bumped `ws` (`^8.23.4`) npm overrides in `qa11x-tools/package.json`, regenerated `qa11x-tools/package-lock.json`, and rebuilt multi-arch image (`:26`, `:latest`) to resolve `CVE-2026-162278` and `CVE-2026-162250` (`HIGH`) across `/opt/qa11x` and `/opt/appium-home`.
 - Added `domutils` (`^4.1.2`) and `parse5` (`^8.1.1`) npm overrides and regenerated `qa11x-tools/package-lock.json` to resolve `CVE-2026-145164`, `CVE-2026-145165`, and `CVE-2026-133245` (`HIGH`).
 
 ## [2026-12-18]
